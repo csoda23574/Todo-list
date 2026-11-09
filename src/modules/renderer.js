@@ -150,7 +150,7 @@ export function createTodoElement(todo) {
     }
 
     const li = document.createElement('li');
-    li.className = `todo-item${todo.done ? ' done' : ''}${isInactive ? ' todo-inactive' : ''}`;
+    li.className = `todo-item${todo.done ? ' done' : ''}${isInactive ? ' todo-inactive' : ''}${hasChecklist ? ' has-checklist' : ''}`;
     li.dataset.id = todo.id;
     li.dataset.priority = priority;
     li.draggable = true;
@@ -178,12 +178,6 @@ export function createTodoElement(todo) {
       </div>
     </div>
     <div class="todo-actions">
-      ${hasChecklist ? `
-      <button class="todo-action-btn checklist-toggle-btn" title="체크리스트 펼침/숨김" aria-label="체크리스트 펼침/숨김" aria-expanded="false">
-        <svg class="icon-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-          <polyline points="6 9 12 15 18 9"/>
-        </svg>
-      </button>` : ''}
       <button class="todo-action-btn edit-btn" title="수정" aria-label="항목 수정">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
@@ -250,12 +244,7 @@ export function renderTodos() {
             const wasExpanded = existing.querySelector('.checklist-area')?.classList.contains('expanded');
             if (wasExpanded) {
                 const newArea = newEl.querySelector('.checklist-area');
-                const newBtn = newEl.querySelector('.checklist-toggle-btn');
                 if (newArea) newArea.classList.add('expanded');
-                if (newBtn) {
-                    newBtn.setAttribute('aria-expanded', 'true');
-                    newBtn.querySelector('svg')?.classList.add('rotated');
-                }
             }
 
             // 내용 또는 클래스가 변경된 경우에만 부분 갱신 (전체 깜빡임 원천 차단)

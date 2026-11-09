@@ -56,8 +56,36 @@ import { createPreset, importPreset, renderPresetList } from './presets.js';
 
 /* ──────────────────── 할 일 목록 이벤트 위임 ───────────────────────────── */
 
+let _todoDragEndTime = 0;
+const wasTodoDragged = () => Date.now() - _todoDragEndTime < 250;
+let _pointerStartX = 0;
+let _pointerStartY = 0;
+let _hasMovedPointer = false;
+
 function bindTodoListEvents() {
     if (!DOM.todoList) return;
+
+    // 포인터(마우스/터치) 이동 감지: 이동 또는 스크롤 시 클릭 토글 방지
+    DOM.todoList.addEventListener('pointerdown', e => {
+        _pointerStartX = e.clientX;
+        _pointerStartY = e.clientY;
+        _hasMovedPointer = false;
+    });
+
+    DOM.todoList.addEventListener('pointermove', e => {
+        if (!_hasMovedPointer) {
+            const dx = Math.abs(e.clientX - _pointerStartX);
+            const dy = Math.abs(e.clientY - _pointerStartY);
+            if (dx > 8 || dy > 8) {
+                _hasMovedPointer = true;
+            }
+        }
+    });
+
+    DOM.todoList.addEventListener('pointercancel', () => {
+        _hasMovedPointer = true;
+    });
+
     DOM.todoList.addEventListener('change', e => {
         // 상위 할 일 체크박스
         const checkbox = e.target.closest('.todo-checkbox');
@@ -76,26 +104,35 @@ function bindTodoListEvents() {
     });
 
     DOM.todoList.addEventListener('click', e => {
-        // 체크리스트 펼침/숨김
-        const toggleBtn = e.target.closest('.checklist-toggle-btn');
-        if (toggleBtn) {
-            const li = toggleBtn.closest('.todo-item');
-            const area = li?.querySelector('.checklist-area');
-            if (!area) return;
-            const expanded = area.classList.toggle('expanded');
-            toggleBtn.setAttribute('aria-expanded', expanded);
-            toggleBtn.querySelector('svg')?.classList.toggle('rotated', expanded);
-            return;
-        }
         const editBtn = e.target.closest('.edit-btn');
         const deleteBtn = e.target.closest('.delete-btn');
         if (editBtn) {
             const id = editBtn.closest('[data-id]')?.dataset.id;
             if (id) openEditModal(id);
-        } else if (deleteBtn) {
+            return;
+        }
+        if (deleteBtn) {
             const id = deleteBtn.closest('[data-id]')?.dataset.id;
             if (id) openConfirmModal(id);
+            return;
         }
+
+        // 체크박스 클릭 또는 체크리스트 영역 내부 클릭 시 펼침/접힘 토글 방지
+        if (e.target.closest('.todo-checkbox-wrap, .todo-checkbox, .checklist-area, .todo-actions')) {
+            return;
+        }
+
+        // 드래그 직후 또는 포인터 이동(스크롤 등) 직후 발생하는 클릭은 토글 무시
+        if (wasTodoDragged() || _hasMovedPointer) return;
+
+        // 항목 클릭/터치 시 체크리스트 펼침/접음 토글
+        const item = e.target.closest('.todo-item');
+        if (!item) return;
+
+        const area = item.querySelector('.checklist-area');
+        if (!area) return;
+
+        area.classList.toggle('expanded');
     });
 
     initTodoDragSort();
@@ -120,6 +157,7 @@ function initTodoDragSort() {
     });
 
     list.addEventListener('dragend', () => {
+        _todoDragEndTime = Date.now();
         dragSrcId = null;
         list.querySelectorAll('.todo-item')
             .forEach(el => el.classList.remove('dragging', 'drag-over-above', 'drag-over-below'));
@@ -148,6 +186,7 @@ function initTodoDragSort() {
 
     list.addEventListener('drop', e => {
         e.preventDefault();
+        _todoDragEndTime = Date.now();
         const item = e.target.closest('.todo-item');
         if (!item || !dragSrcId) return;
         const targetId = item.dataset.id;
