@@ -9,7 +9,7 @@ import { STORAGE_KEYS, getStorageKey } from './config.js';
 import { state } from './state.js';
 import { emit } from './bus.js';
 import { saveToIDB, loadFromIDB, removeFromIDB } from './idb.js';
-import { pushTodo, pushCategories, pushSettings, setLocalWritePending } from './sync.js';
+import { pushTodo, pushCategories, pushSettings, setLocalWritePending, getUnsyncedTodos } from './sync.js';
 import { calcNextDueAfter } from './recurrence.js';
 
 /* ─────────────────────── LocalStorage 기본 헬퍼 ───────────────────────── */
@@ -42,7 +42,7 @@ export function saveTodos(changedTodo = null) {
         setLocalWritePending(true);
         const target = changedTodo
             ? Promise.resolve(pushTodo({ ...changedTodo, updatedAt: new Date().toISOString() }))
-            : Promise.all(state.todos.map(t => pushTodo({ ...t, updatedAt: new Date().toISOString() })));
+            : Promise.all(getUnsyncedTodos(state.todos).map(t => pushTodo({ ...t, updatedAt: new Date().toISOString() })));
         target.finally(() => setLocalWritePending(false));
     }
 }

@@ -38,6 +38,34 @@ export function setLocalWritePending(v) {
 /* ────────────────── Todos 동기화 ─────────────────────────────────────── */
 
 /**
+ * 서버와 마지막으로 일치한 todo 시그니처 (id → 내용 해시).
+ * null이면 아직 서버와 한 번도 동기화되지 않은 상태 → 일괄 push 금지.
+ * (오래된 로컬 데이터가 서버의 최신 데이터를 덮어쓰는 것을 방지)
+ */
+let _synced = null;
+const _sig = v => JSON.stringify(v, (k, val) => {
+    if (k === 'updatedAt') return undefined;
+    if (val && typeof val === 'object' && !Array.isArray(val)) {
+        return Object.fromEntries(Object.keys(val).sort().map(key => [key, val[key]]));
+    }
+    return val;
+});
+
+export function markSynced(todos) {
+    _synced = new Map(todos.map(t => [t.id, _sig(t)]));
+}
+
+/** 서버와 다른(변경된) todo만 반환. 동기화 전이면 빈 배열. */
+export function getUnsyncedTodos(todos) {
+    if (!_synced) return [];
+    return todos.filter(t => _synced.get(t.id) !== _sig(t));
+}
+
+function _noteSynced(todo) {
+    if (_synced) _synced.set(todo.id, _sig(todo));
+}
+
+/**
  * 단일 todo를 Firestore에 upsert합니다.
  */
 export async function pushTodo(todo) {
@@ -47,6 +75,7 @@ export async function pushTodo(todo) {
             ...todo,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
         });
+        _noteSynced(todo);
     } catch (err) {
         console.error('[Sync] todo push 실패:', err);
     }
@@ -216,9 +245,11 @@ export function startListeners() {
         );
         if (_sameTodos(mergedTodos, state.todos)) {
             state.todos = mergedTodos; // 서버 타임스탬프 조용히 동기화
+            markSynced(remoteTodos);
             return;
         }
         state.todos = mergedTodos;
+        markSynced(remoteTodos);
         emit('todos:changed');
         emit('reset:reschedule'); // nextDue 변경 시 타이머 재예약
     }, err => console.error('[Sync] todos 리스너 오류:', err));
@@ -300,6 +331,9 @@ export async function initialMerge() {
         if (snap.empty && state.todos.length > 0) {
             // 신규 계정 — 로컬 데이터를 서버로 업로드
             await pushAllTodos(state.todos);
+            markSynced(state.todos);
+        } else if (snap.empty) {
+            markSynced([]);
         } else if (!snap.empty) {
             // 기존 계정 — 서버 데이터로 덮어쓰기 (가장 최근 기기 우선)
             const remoteTodos = snap.docs.map(doc => {
@@ -315,6 +349,7 @@ export async function initialMerge() {
                 state.todos = remoteTodos;
                 emit('todos:changed');
             }
+            markSynced(remoteTodos);
         }
 
         // Categories 초기 로드
